@@ -66,17 +66,22 @@ if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !$consent
     done(false, 'invalid', 422);
 }
 
+// Nobody is called "https://…": a link typed as the name is always spam. Treated like the honeypot, pretending
+// success and sending nothing (Nelson, 2026-12-30). Before the limits, so a wave of these never uses up the ceiling
+// that real requests share.
+if (nm_has_link($name)) { nm_count('spam_link'); done(true); }
+
 // At most 5 requests in 10 minutes per visitor, and a ceiling for everyone together (40 an hour), so the
 // confirmation can never be used to flood other people's mailboxes.
 if (!nm_limit('form', 5, 600) || !nm_limit('form', 40, 3600, true)) done(false, 'rate', 429);
 nm_guard_spend($guard);
 
 // What passes all of the above can still be a machine driving a real browser. Two signs of it: a message full of
-// links, or a link where nobody writes one (the name, the phone, the family, the package). Such a request still
-// reaches the studio, marked, but nothing is sent back to the address it gives (an automatic reply to an address
-// that never asked is itself spam).
+// links, or a link where nobody writes one (the phone, the family, the package; one in the name was dropped above).
+// Such a request still reaches the studio, marked, but nothing is sent back to the address it gives (an automatic
+// reply to an address that never asked is itself spam).
 $doubt = preg_match_all('~https?://|www\.~i', $message) >= 3
-    || nm_has_link($name) || nm_has_link($phone) || nm_has_link($family) || nm_has_link($package);
+    || nm_has_link($phone) || nm_has_link($family) || nm_has_link($package);
 if ($doubt) nm_count('spam_doubt');
 
 $esc = static fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
