@@ -71,10 +71,12 @@ if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !$consent
 if (!nm_limit('form', 5, 600) || !nm_limit('form', 40, 3600, true)) done(false, 'rate', 429);
 nm_guard_spend($guard);
 
-// What passes all of the above can still be a machine driving a real browser. One sign of it: a message full of
-// links. Such a request still reaches the studio, marked, but nothing is sent back to the address it gives (an
-// automatic reply to an address that never asked is itself spam).
-$doubt = preg_match_all('~https?://|www\.~i', $message) >= 3;
+// What passes all of the above can still be a machine driving a real browser. Two signs of it: a message full of
+// links, or a link where nobody writes one (the name, the phone, the family, the package). Such a request still
+// reaches the studio, marked, but nothing is sent back to the address it gives (an automatic reply to an address
+// that never asked is itself spam).
+$doubt = preg_match_all('~https?://|www\.~i', $message) >= 3
+    || nm_has_link($name) || nm_has_link($phone) || nm_has_link($family) || nm_has_link($package);
 if ($doubt) nm_count('spam_doubt');
 
 $esc = static fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -100,7 +102,7 @@ function shell(string $lang, string $title, string $inner, string $footer): stri
         . '</td></tr></table></body></html>';
 }
 
-$first = mb_substr(preg_split('/\s+/', $name)[0] ?? '', 0, 40);
+$first = nm_first_name($name);
 $sessionForStudio = $session !== '' ? SESSIONS[$session][0] : '—';
 
 // 1) Notification to the studio, always in Portuguese.
@@ -143,9 +145,10 @@ nm_count('sent');
 nm_count('lang_' . ($en ? 'en' : 'pt'));
 if ($doubt) done(true);
 
-// 2) Confirmation to the visitor. Fixed copy: of what was typed, only the first name is repeated, plus the session
-// and the date when they are valid choices; never the free text, so the form cannot be used to send someone else's
-// words to a third party.
+// 2) Confirmation to the visitor. Fixed copy: of what was typed, only the first name is repeated, and only when it
+// is made of letters (see nm_first_name; in December 2026 links were sent as names and went out in the greeting),
+// plus the session and the date when they are valid choices; never the free text, so the form cannot be used to
+// send someone else's words to a third party.
 $sessionForVisitor = $session !== '' ? SESSIONS[$session][$en ? 2 : 1] : '';
 $L = $en ? [
     'subject' => 'I received your request — 9 Meses Fotografia',
@@ -177,10 +180,11 @@ if ($sessionForVisitor !== '') $parts[] = "{$L['session']} {$sessionForVisitor}"
 if ($preferred !== '') $parts[] = "{$L['date']} " . $showDate($preferred);
 $summary = $parts ? $L['yours'] . ': ' . implode(', ', $parts) . '.' : '';
 $site = 'https://9mesesfotografia.com' . ($en ? '/en' : '/');
-$arText = "{$L['hello']} {$first},\n\n{$L['p1']}\n" . ($summary !== '' ? "\n{$summary}\n" : '')
+$greeting = trim("{$L['hello']} {$first}");
+$arText = "{$greeting},\n\n{$L['p1']}\n" . ($summary !== '' ? "\n{$summary}\n" : '')
     . "\n{$L['urgent']}: " . PHONE . " ({$L['call']}).\n\n{$L['sign']}\nTânia\n\n9 Meses Fotografia\n{$L['place']}\n{$site}\n";
 $arHtml = shell($en ? 'en' : 'pt', $esc($L['subject']),
-    '<h1 style="margin:8px 0 14px;font:400 26px/1.25 Georgia,\'Times New Roman\',serif;color:#2b2622;">' . $esc($L['hello']) . ' ' . $esc($first) . ',</h1>'
+    '<h1 style="margin:8px 0 14px;font:400 26px/1.25 Georgia,\'Times New Roman\',serif;color:#2b2622;">' . $esc($greeting) . ',</h1>'
     . '<p style="margin:0 0 16px;">' . $esc($L['p1']) . '</p>'
     . ($summary !== '' ? '<p style="margin:0 0 16px;padding:12px 16px;border-left:3px solid #c9a87c;background:#faf6f0;">' . $esc($summary) . '</p>' : '')
     . '<p style="margin:0 0 22px;">' . $esc($L['urgent']) . ': <a href="https://wa.me/351967716894" style="color:#3a342e;">' . PHONE . '</a> <span style="color:#8a8076;font-size:13px;">(' . $esc($L['call']) . ')</span>.</p>'

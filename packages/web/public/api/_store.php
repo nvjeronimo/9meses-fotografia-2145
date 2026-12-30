@@ -94,3 +94,15 @@ function nm_guard_check(string $c, string $answer, int $minAge = 3): string {
 }
 /** A challenge is good for one request: called once the request has passed validation and the limits. */
 function nm_guard_spend(string $c): void { @touch(sys_get_temp_dir() . '/nmg_' . md5($c)); }
+
+/** True when a short field (name, phone, family, package) carries a web address: "https://…", "www.…", "site.com/…". */
+function nm_has_link(string $v): bool {
+    return (bool) preg_match('~://|\bwww\.|[\p{L}\d-]\.\p{L}{2,}/~iu', $v);
+}
+
+/** The first name, to greet someone with: letters, hyphens and apostrophes only, or '' when it is anything else.
+    The greeting goes to an address the visitor typed, so nothing that a mail program could turn into a link may pass. */
+function nm_first_name(string $name): string {
+    $first = preg_split('/\s+/u', trim($name))[0] ?? '';
+    return preg_match("/^\p{L}[\p{L}\p{M}'’-]{0,39}$/u", $first) ? $first : '';
+}
